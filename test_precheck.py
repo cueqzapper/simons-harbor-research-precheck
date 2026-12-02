@@ -23,9 +23,24 @@ class PrecheckTest(unittest.TestCase):
     def test_good_record_is_clean(self):
         self.assertEqual(precheck.check(GOOD), [])
 
-    def test_factor_ten_between_field_and_text(self):
-        record = dict(GOOD, customers=2400)
-        self.assertTrue(any("factor 10" in m for m in errors(record)))
+    def test_factor_ten_between_field_and_text_is_a_hint(self):
+        findings = precheck.check(dict(GOOD, customers=2400))
+        self.assertTrue(any(level == "warn" and "factor 10" in m for level, m in findings))
+        self.assertEqual(errors(dict(GOOD, customers=2400)), [])
+
+    def test_unrelated_number_never_blocks(self):
+        record = dict(GOOD, days_to_cash=60, cost_usd_month=6,
+                      summary="240 buyers pay 60 a month, cost 6 each; " * 4)
+        self.assertEqual(errors(record), [])
+
+    def test_known_limit_same_number_elsewhere_hides_a_mistake(self):
+        record = dict(GOOD, customers=430, summary=GOOD["summary"].replace("240", "43") + " setup 430")
+        self.assertFalse(any("customers" in m for _, m in precheck.check(record)))
+
+    def test_links_need_a_host(self):
+        for url in ("https://", "https:///x", "https://[", "https://a b.com", "http://example.com"):
+            bad = [{"url": url, "title": "a"}, GOOD["sources"][1]]
+            self.assertTrue(errors(dict(GOOD, sources=bad)), url)
 
     def test_unstated_number_is_only_a_warning(self):
         record = dict(GOOD, days_to_cash=37)

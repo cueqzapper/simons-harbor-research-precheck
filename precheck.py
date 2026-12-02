@@ -7,6 +7,7 @@ Exit codes: 0 no error, 1 at least one error, 2 input unusable.
 import json
 import re
 import sys
+from urllib.parse import urlsplit
 
 LIMITS = {"summary": (120, 1200), "competition": (30, 800), "risks": (0, 600)}
 NUMBERS = {  # field: (minimum, maximum)
@@ -33,6 +34,15 @@ def scenarios(customers, wtp, cost):
     return out
 
 
+def is_https(url):
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError:
+        return False
+    return parts.scheme == "https" and bool(host) and "." in host and not any(c.isspace() for c in url)
+
+
 def check_sources(sources):
     if not isinstance(sources, list):
         return [("error", "sources must be a list")]
@@ -44,11 +54,11 @@ def check_sources(sources):
             found.append(("error", f"source {position}: needs url and title as text"))
         if isinstance(url, str):
             urls.append(url)
-            if not url.startswith("https://"):
-                found.append(("error", f"source is not https: {url[:80]}"))
+            if not is_https(url):
+                found.append(("error", f"source is not an https link with a host: {url[:80]}"))
         if isinstance(title, str) and len(title) > 120:
             found.append(("error", f"source title over 120 characters: {title[:50]}..."))
-    if len({u for u in urls if u.startswith("https://")}) < 2:
+    if len({u for u in urls if is_https(u)}) < 2:
         found.append(("error", "fewer than 2 different https sources"))
     if len(urls) != len(set(urls)):
         found.append(("warn", "a source URL is listed twice"))
@@ -84,17 +94,16 @@ def check(record):
         if values["cost_usd_month"] >= values["wtp_usd_month"]:
             found.append(("error", "cost_usd_month is not lower than wtp_usd_month"))
 
+    # Numbers are not linked to fields: a match elsewhere in the text can hide a mistake, and an
+    # unrelated number can look like one. So these findings are hints (warnings), never errors.
     stated = numbers_in(text)
     for field, value in values.items():
         if float(value) in stated:
             continue
         shifted = [value * f for f in (0.1, 10, 0.01, 100)]
         close = sorted(n for n in stated if any(abs(n - s) < 1e-9 for s in shifted))
-        if close:
-            found.append(("error", f"{field}={value} is not in the text, but {close[0]:g} is: "
-                                   "possible factor 10 or 100 mistake"))
-        else:
-            found.append(("warn", f"{field}={value} is never stated in the text"))
+        hint = f"; {close[0]:g} is, check for a factor 10 or 100 mistake" if close else ""
+        found.append(("warn", f"{field}={value} is never stated in the text{hint}"))
 
     found.extend(check_sources(record.get("sources")))
     return found
