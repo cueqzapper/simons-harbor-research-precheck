@@ -15,11 +15,14 @@ NUMBERS = {  # field: (minimum, maximum)
     "cost_usd_month": (0, 100_000),
     "days_to_cash": (1, 720),
 }
-NUMBER_RE = re.compile(r"(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\w.])\d+(?:\.\d+)?")
+# A token is a run starting with a digit; "12k", "1.5m" or "3,10" are not read as numbers at all.
+TOKEN_RE = re.compile(r"(?<![\w.,])\d[\w.,]*")
+NUMBER_RE = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
 
 
 def numbers_in(text):
-    return {float(m.replace(",", "")) for m in NUMBER_RE.findall(text)}
+    tokens = (t.rstrip(".,") for t in TOKEN_RE.findall(text))
+    return {float(t.replace(",", "")) for t in tokens if NUMBER_RE.fullmatch(t)}
 
 
 def scenarios(customers, wtp, cost):
@@ -28,6 +31,28 @@ def scenarios(customers, wtp, cost):
     for share in (3, 10, 25):
         out[f"margin_{share}"] = round(share * customers * (wtp - cost) * 12 / 100, 2)
     return out
+
+
+def check_sources(sources):
+    if not isinstance(sources, list):
+        return [("error", "sources must be a list")]
+    found, urls = [], []
+    for position, source in enumerate(sources, start=1):
+        url = source.get("url") if isinstance(source, dict) else None
+        title = source.get("title") if isinstance(source, dict) else None
+        if not isinstance(url, str) or not isinstance(title, str):
+            found.append(("error", f"source {position}: needs url and title as text"))
+        if isinstance(url, str):
+            urls.append(url)
+            if not url.startswith("https://"):
+                found.append(("error", f"source is not https: {url[:80]}"))
+        if isinstance(title, str) and len(title) > 120:
+            found.append(("error", f"source title over 120 characters: {title[:50]}..."))
+    if len({u for u in urls if u.startswith("https://")}) < 2:
+        found.append(("error", "fewer than 2 different https sources"))
+    if len(urls) != len(set(urls)):
+        found.append(("warn", "a source URL is listed twice"))
+    return found
 
 
 def check(record):
@@ -71,18 +96,7 @@ def check(record):
         else:
             found.append(("warn", f"{field}={value} is never stated in the text"))
 
-    sources = record.get("sources")
-    urls = [s.get("url", "") for s in sources if isinstance(s, dict)] if isinstance(sources, list) else []
-    if len({u for u in urls if u.startswith("https://")}) < 2:
-        found.append(("error", "fewer than 2 different https sources"))
-    for url in urls:
-        if not url.startswith("https://"):
-            found.append(("error", f"source is not https: {url[:80]}"))
-    if len(urls) != len(set(urls)):
-        found.append(("warn", "a source URL is listed twice"))
-    for source in sources if isinstance(sources, list) else []:
-        if isinstance(source, dict) and len(source.get("title", "")) > 120:
-            found.append(("error", f"source title over 120 characters: {source['title'][:50]}..."))
+    found.extend(check_sources(record.get("sources")))
     return found
 
 

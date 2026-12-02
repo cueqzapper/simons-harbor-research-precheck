@@ -35,6 +35,18 @@ class PrecheckTest(unittest.TestCase):
     def test_thousands_separator(self):
         self.assertIn(1200.0, precheck.numbers_in("about 1,200 firms"))
 
+    def test_abbreviated_numbers_are_not_read(self):
+        for text in ("12k customers", "1.5k", "1,200k", "12m", "3,10"):
+            self.assertEqual(precheck.numbers_in(text), set(), text)
+
+    def test_numbers_before_punctuation(self):
+        self.assertEqual(precheck.numbers_in("costs 20. Then 5%, USD 60, (90) 3/10/25"),
+                         {20.0, 5.0, 60.0, 90.0, 3.0, 10.0, 25.0})
+
+    def test_broken_sources_are_errors_not_crashes(self):
+        for bad in (None, [{"url": None}, {"url": 5, "title": None}], ["x", None], [{}]):
+            self.assertTrue(errors(dict(GOOD, sources=bad)), bad)
+
     def test_cost_not_below_price(self):
         self.assertTrue(errors(dict(GOOD, cost_usd_month=60)))
 

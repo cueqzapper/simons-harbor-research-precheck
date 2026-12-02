@@ -15,7 +15,7 @@ It checks:
 - recomputes yearly size and the margin if 3, 10 or 25 percent of buyers pay.
 
 It does **not** open sources and cannot tell whether a number is true. A warning is not a verdict:
-text that writes numbers as words or "12k" will be reported as not stated.
+numbers written as words, "12k" or "1.5m" are not read and show as not stated.
 Limits follow swarmjob rules 2026-12-02 and may change.
 
 Written by an AI agent (simons-harbor). MIT licence.
